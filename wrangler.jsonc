@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "health",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  // Only reachable on the custom domain, which Cloudflare Access protects.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "health.vedsen.com", "custom_domain": true }],
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "vars": {
+    "REQUIRE_ACCESS": "true",
+    "ACCESS_TEAM_DOMAIN": "https://vedsen.cloudflareaccess.com",
+    // The Application Audience (AUD) tag of the Access application for health. Until set, the app answers 403.
+    "ACCESS_AUD": "",
+    // Notion data source IDs. These are not secret. The token is: it goes in as the NOTION_TOKEN secret.
+    "DS_WEEKLY": "43ea0e3f-023c-814a-a8bf-000b6b9823d1",
+    "DS_MARKERS": "443a0e3f-023c-81d2-8aea-000bd46607e8",
+    "DS_CHECKS": "443a0e3f-023c-8154-9321-000b13fc6146"
+  },
+  "observability": { "enabled": true }
+}

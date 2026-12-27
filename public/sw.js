@@ -1,0 +1,39 @@
+// Keeps the app shell on the phone so it opens with no signal. Health data is never cached here.
+const VERSION = 'v1.0.0';
+const CACHE = 'health-' + VERSION;
+const SHELL = ['/', '/styles.css', '/app.js', '/logic.js', '/chart.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
+
+self.addEventListener('install', (event) => event.waitUntil((async () => {
+  const cache = await caches.open(CACHE);
+  for (const url of SHELL) {
+    try {
+      const res = await fetch(new Request(url, { cache: 'reload', credentials: 'include' }));
+      if (res.ok && !res.redirected) await cache.put(url, res);
+    } catch (e) { /* offline during install: the next visit fills it in */ }
+  }
+  await self.skipWaiting();
+})()));
+
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k.startsWith('health-') && k !== CACHE) await caches.delete(k);
+  await self.clients.claim();
+})()));
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request, url = new URL(req.url);
+  if (url.origin !== location.origin || req.method !== 'GET') return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/cdn-cgi/') || url.searchParams.has('signin')) return;
+  const key = req.mode === 'navigate' ? '/' : url.pathname;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(key);
+    if (cached) return cached;
+    try {
+      const res = await fetch(req);
+      if (SHELL.includes(key) && res.ok && !res.redirected && res.type === 'basic') await cache.put(key, res.clone());
+      return res;
+    } catch (e) {
+      return new Response('Offline and not cached yet. Open the app once with a connection.', { status: 503, headers: { 'content-type': 'text/plain' } });
+    }
+  })());
+});
