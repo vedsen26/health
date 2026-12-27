@@ -25,7 +25,7 @@ let toastTimer;
 function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { e.hidden = true; }, 5000); }
 
 // ---- State --------------------------------------------------------------------------------
-const FIRST_WEEK = '2026-12-27';           // the first Sunday that can be logged
+const FIRST_WEEK = '2026-12-20';           // the earliest week that can be filled in
 let data = { weekly: [], markers: [], checks: [] };
 let loaded = false, net = 'busy', view = 'home', back = 0, flushing = false;
 // Entries not yet in Notion. They wait on this phone until there is signal, then leave it.
@@ -109,7 +109,16 @@ function current() {
 
 // ---- Now ----------------------------------------------------------------------------------
 const ICON = { Watch: '▲', 'On track': '✓', Tracking: '○', 'Needs data': '–' };
-const go = (to) => { view = to; back = 0; render(); scrollTo(0, 0); };
+// Where each area's "Log this" button lands.
+const LOG_AT = { Heart: 'log-heart', Body: 'log-body', Fitness: 'log-fitness', 'Sleep and recovery': 'log-sleep', 'Food habits': 'log-food', 'How you feel': 'log-feel' };
+function go(to, at) {
+  view = to; back = 0; render(); scrollTo(0, 0);
+  const card = at && document.getElementById(at);
+  if (!card) return;
+  card.classList.add('here');
+  card.scrollIntoView({ block: 'start' });
+  const head = card.querySelector('h3'); head.tabIndex = -1; head.focus({ preventScroll: true });
+}
 function home(v) {
   return [
     h('h2', {}, 'Early signals'),
@@ -123,7 +132,9 @@ function home(v) {
         (i.date || i.change) && h('div', { class: 'muted' }, [i.date && fmt(i.date), i.change].filter(Boolean).join(' · ')),
         i.state === 'old' && h('div', { class: 'muted' }, 'Out of date, so not counted')),
         h(i.state === 'need' ? 'span' : 'b', { class: i.state === 'need' ? 'muted' : i.state === 'watch' ? 'flag' : null }, i.text))),
-      h('button', { class: 'link', type: 'button', onclick: () => go(a.status === 'Needs data' ? 'log' : a.view) }, a.status === 'Needs data' ? 'Log this' : a.view === 'checks' ? 'See checks' : 'See trends')))),
+      h('div', { class: 'links' },
+        LOG_AT[a.area] && a.items.some((i) => i.state === 'need') && h('button', { class: 'link', type: 'button', 'aria-label': `Log ${a.area.toLowerCase()}`, onclick: () => go('log', LOG_AT[a.area]) }, 'Log this'),
+        a.status !== 'Needs data' && h('button', { class: 'link', type: 'button', onclick: () => go(a.view) }, a.view === 'checks' ? 'See checks' : 'See trends'))))),
     h('p', { class: 'muted', style: 'margin:12px 4px' }, '"Tracking" means there is data but no target to judge it against. There is no overall score, because a good result in one area can hide a problem in another.'),
   ];
 }
@@ -132,8 +143,10 @@ function home(v) {
 const field = (label, name, val, lo, hi, step = 'any') => h('label', {}, label, h('input', { name, type: 'number', inputmode: step === '1' ? 'numeric' : 'decimal', min: lo, max: hi, step, value: val ?? '', autocomplete: 'off' }));
 const dirty = { oninput: (e) => { e.currentTarget.dataset.dirty = '1'; } };
 const MORNING = [['Weight, kg', 'Weight kg', 40, 200], ['Waist, cm (monthly)', 'Waist cm', 50, 200]];
-const WEEK = [['Running, km', 'Run km', 0, 300], ['Strength sessions', 'Strength sessions', 0, 21, '1'], ['Sleep a night, hours', 'Sleep hours', 0, 16], ['Resting heart rate', 'Resting HR', 30, 130],
-  ['HRV, ms', 'HRV ms', 1, 300], ['VO2 max (monthly)', 'VO2 max', 10, 90], ['Snack-free days', 'Snack-free days', 0, 7, '1'], ['12h+ fasting nights', 'Fasting nights', 0, 7, '1']];
+const GROUPS = [['log-fitness', 'Fitness', [['Running, km', 'Run km', 0, 300], ['Strength sessions', 'Strength sessions', 0, 21, '1'], ['VO2 max (monthly)', 'VO2 max', 10, 90]]],
+  ['log-sleep', 'Sleep and recovery', [['Sleep a night, hours', 'Sleep hours', 0, 16], ['Resting heart rate', 'Resting HR', 30, 130], ['HRV, ms', 'HRV ms', 1, 300]]],
+  ['log-food', 'Food habits', [['Snack-free days', 'Snack-free days', 0, 7, '1'], ['12h+ fasting nights', 'Fasting nights', 0, 7, '1']]]];
+const WEEK = GROUPS.flatMap(([, , list]) => list);
 
 const FEEL = [['Energy', 'Energy', 'very low', 'very high'], ['Mood', 'Mood', 'very low', 'very good'], ['Stress', 'Stress', 'very low', 'very high']];
 const rating = ([label, k, lo, hi], val) => h('fieldset', { class: 'rate' }, h('legend', {}, label, h('small', {}, ` 1 ${lo}, 5 ${hi}`)),
@@ -143,9 +156,9 @@ function log(v, d) {
   const now = addDays(sunday(), -7 * back), done = addDays(now, -7);
   const rowOf = (s) => d.weekly.find((w) => w['date:Week starting:start'] === s) || {};
   const a = rowOf(now), b = rowOf(done);
-  const hasDone = done >= FIRST_WEEK;
+  const span = `${fmt(done, false)} to ${fmt(addDays(done, 6))}`;
 
-  const bp = h('form', { class: 'card', ...dirty, onsubmit: (e) => {
+  const bp = h('form', { id: 'log-heart', class: 'card', ...dirty, onsubmit: (e) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget), s = +f.get('s'), di = +f.get('d');
     if (s <= di) return toast('The top number should be higher than the bottom one.');
@@ -172,8 +185,8 @@ function log(v, d) {
       }
       return out;
     };
-    const m = changed(MORNING, a, 'm:'), w = hasDone ? changed([...WEEK, ...FEEL], b, 'w:') : {};
-    if (hasDone && f.get('w:Notes') !== (b.Notes || '')) w.Notes = f.get('w:Notes');
+    const m = changed(MORNING, a, 'm:'), w = changed([...WEEK, ...FEEL], b, 'w:');
+    if (f.get('w:Notes') !== (b.Notes || '')) w.Notes = f.get('w:Notes');
     const ops = [[now, m], [done, w]].filter(([, x]) => Object.keys(x).length);
     if (!ops.length) return toast('Nothing has changed.');
     delete e.currentTarget.dataset.dirty;
@@ -181,18 +194,18 @@ function log(v, d) {
     const [start, fields] = ops[ops.length - 1];
     send('week', { start, fields }, 'Saved.');
   } },
-    h('div', { class: 'card' }, h('h3', {}, 'Weigh-in'), h('p', { class: 'muted' }, `Sunday morning, ${fmt(now)}`),
+    h('div', { id: 'log-body', class: 'card' }, h('h3', {}, 'Weigh-in'), h('p', { class: 'muted' }, `Sunday morning, ${fmt(now)}`),
       h('div', { class: 'fields' }, MORNING.map(([l, k, lo, hi, s]) => field(l, 'm:' + k, a[k], lo, hi, s)))),
-    hasDone ? h('div', { class: 'card' }, h('h3', {}, 'The week before'), h('p', { class: 'muted' }, `${fmt(done, false)} to ${fmt(addDays(done, 6))}. Leave anything blank.`),
-      h('div', { class: 'fields' }, WEEK.map(([l, k, lo, hi, s]) => field(l, 'w:' + k, b[k], lo, hi, s))),
-      h('h3', { style: 'margin-top:18px' }, 'How the week felt'), FEEL.map((q) => rating(q, b[q[1]])),
-      h('label', { style: 'margin-top:12px' }, 'Notes', h('textarea', { name: 'w:Notes', maxlength: 1900 }, b.Notes || '')))
-      : h('div', { class: 'card' }, h('p', {}, `Your first full week to log is ${fmt(FIRST_WEEK, false)} to ${fmt(addDays(FIRST_WEEK, 6))}. It opens on ${fmt(addDays(FIRST_WEEK, 7))}.`)),
+    h('p', { class: 'muted', style: 'margin:16px 4px 10px' }, `The rest covers the week before, ${span}. Leave anything blank.`),
+    GROUPS.map(([id, title, list]) => h('div', { id, class: 'card' }, h('h3', {}, title), h('p', { class: 'muted' }, span),
+      h('div', { class: 'fields' }, list.map(([l, k, lo, hi, s]) => field(l, 'w:' + k, b[k], lo, hi, s))))),
+    h('div', { id: 'log-feel', class: 'card' }, h('h3', {}, 'How you felt'), h('p', { class: 'muted' }, span), FEEL.map((q) => rating(q, b[q[1]])),
+      h('label', { style: 'margin-top:12px' }, 'Notes', h('textarea', { name: 'w:Notes', maxlength: 1900 }, b.Notes || ''))),
     h('div', { class: 'btns' }, h('button', { class: 'btn primary' }, 'Save the week')));
 
   const move = (n) => () => { if (editing() && !confirm('Leave without saving what you typed?')) return; back += n; render(); };
   return [h('h2', {}, 'Any day'), bp, h('h2', {}, 'Sunday log'),
-    h('div', { class: 'step' }, h('button', { class: 'btn', type: 'button', 'aria-label': 'Earlier week', disabled: now <= FIRST_WEEK, onclick: move(1) }, '‹'),
+    h('div', { class: 'step' }, h('button', { class: 'btn', type: 'button', 'aria-label': 'Earlier week', disabled: done <= FIRST_WEEK, onclick: move(1) }, '‹'),
       h('p', {}, back ? `Sunday ${fmt(now)}` : 'This week'), h('button', { class: 'btn', type: 'button', 'aria-label': 'Later week', disabled: back === 0, onclick: move(-1) }, '›')),
     !loaded && h('p', { class: 'muted' }, 'What you already logged has not loaded yet. Anything you enter now is still kept.'), week];
 }

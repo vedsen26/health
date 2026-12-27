@@ -1,5 +1,5 @@
 // Keeps the app shell on the phone so it opens with no signal. Health data is never cached here.
-const VERSION = 'v1.1.1';
+const VERSION = 'v1.2.0';
 const CACHE = 'health-' + VERSION;
 const SHELL = ['/', '/styles.css', '/app.js', '/logic.js', '/chart.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
