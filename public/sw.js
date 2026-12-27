@@ -1,5 +1,5 @@
 // Keeps the app shell on the phone so it opens with no signal. Health data is never cached here.
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.1.1';
 const CACHE = 'health-' + VERSION;
 const SHELL = ['/', '/styles.css', '/app.js', '/logic.js', '/chart.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
@@ -24,16 +24,20 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== location.origin || req.method !== 'GET') return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/cdn-cgi/') || url.searchParams.has('signin')) return;
   const key = req.mode === 'navigate' ? '/' : url.pathname;
+  // Newest version first, the saved copy when there is no signal, a slow one, or a sign-in is needed.
+  // This also repairs a phone that saved a mix of old and new files while a deploy was rolling out.
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(key);
-    if (cached) return cached;
-    try {
-      const res = await fetch(req);
-      if (SHELL.includes(key) && res.ok && !res.redirected && res.type === 'basic') await cache.put(key, res.clone());
-      return res;
-    } catch (e) {
-      return new Response('Offline and not cached yet. Open the app once with a connection.', { status: 503, headers: { 'content-type': 'text/plain' } });
-    }
+    const fresh = fetch(req.mode === 'navigate' ? new Request('/', { credentials: 'include', cache: 'no-cache' }) : new Request(req, { cache: 'no-cache' }))
+      .then(async (res) => {
+        if (!res.ok || res.redirected || res.type !== 'basic') return cached ? null : res;
+        if (SHELL.includes(key)) await cache.put(key, res.clone());
+        return res;
+      })
+      .catch(() => null);
+    if (cached) event.waitUntil(fresh);
+    const first = cached ? await Promise.race([fresh, new Promise((r) => setTimeout(r, 3000, null))]) : await fresh;
+    return first || cached || new Response('Offline and not cached yet. Open the app once with a connection.', { status: 503, headers: { 'content-type': 'text/plain' } });
   })());
 });
