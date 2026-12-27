@@ -12,7 +12,7 @@
     "REQUIRE_ACCESS": "true",
     "ACCESS_TEAM_DOMAIN": "https://vedsen.cloudflareaccess.com",
     // The Application Audience (AUD) tag of the Access application for health. Until set, the app answers 403.
-    "ACCESS_AUD": "",
+    "ACCESS_AUD": "823a59bc6d096b020bdde70eedd55d463e7629e419a593ffbba5993481bf99e2",
     // Notion data source IDs. These are not secret. The token is: it goes in as the NOTION_TOKEN secret.
     "DS_WEEKLY": "43ea0e3f-023c-814a-a8bf-000b6b9823d1",
     "DS_MARKERS": "443a0e3f-023c-81d2-8aea-000bd46607e8",
