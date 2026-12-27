@@ -45,10 +45,12 @@ export const WEEK_FIELDS = {
   'Weight kg': [40, 200], 'Waist cm': [50, 200], 'Run km': [0, 300], 'Strength sessions': [0, 21],
   'Resting HR': [30, 130], 'HRV ms': [1, 300], 'Sleep hours': [0, 16], 'VO2 max': [10, 90],
   'Snack-free days': [0, 7], 'Fasting nights': [0, 7], 'BP systolic': [70, 260], 'BP diastolic': [40, 160],
+  Energy: [1, 5], Mood: [1, 5], Stress: [1, 5],
 };
 const MARKERS = new Set(['BP systolic', 'BP diastolic', 'Total cholesterol', 'HDL', 'Non-HDL', 'LDL', 'Triglycerides', 'HbA1c', 'TSH',
   'Free T4', 'eGFR', 'Creatinine', 'ALT', 'Haemoglobin', 'Ferritin', 'Vitamin D', 'Vitamin B12', 'PSA', 'Weight', 'Other']);
 const SOURCES = new Set(['NHS App', 'GP', 'Private', 'Home']);
+const FLAGS = new Set(['In range', 'Out of range']);
 const STATUSES = new Set(['Do now', 'Confirm', 'Scheduled', 'Up to date']);
 
 const bad = (m) => { throw new HttpError(400, m); };
@@ -134,8 +136,11 @@ async function api(request, env, url) {
       const limits = r.marker === 'BP systolic' ? WEEK_FIELDS['BP systolic'] : r.marker === 'BP diastolic' ? WEEK_FIELDS['BP diastolic']
         : r.marker === 'Weight' ? WEEK_FIELDS['Weight kg'] : [0, 100000];
       if (!SOURCES.has(r.source)) bad('Unknown source');
+      if (r.flag && !FLAGS.has(r.flag)) bad('Unknown flag');
+      const name = String(r.name || '').trim().slice(0, 80);
+      if (r.marker === 'Other' && !name) bad('Give the test a name');
       return {
-        marker: r.marker, value: num(r.value, r.marker, limits), date: pastDay(r.date, 'Date'), source: r.source,
+        marker: r.marker, name: r.marker === 'Other' ? name : r.marker, flag: r.flag || null, value: num(r.value, r.marker, limits), date: pastDay(r.date, 'Date'), source: r.source,
         unit: String(r.unit || '').slice(0, 30), low: optNum(r.low, 'Range low'), high: optNum(r.high, 'Range high'),
         notes: String(r.notes || ''), key: String(r.key || '').replace(/[^\w-]/g, '').slice(0, 60),
       };
@@ -152,8 +157,8 @@ async function api(request, env, url) {
       await notion(env, 'POST', '/pages', {
         parent: { type: 'data_source_id', data_source_id: env.DS_MARKERS },
         properties: {
-          Result: P.title(`${r.marker}, ${r.source}`), Marker: P.select(r.marker), Value: P.number(r.value), Unit: P.text(r.unit), Date: P.date(r.date),
-          'Ref low': P.number(r.low), 'Ref high': P.number(r.high), Source: P.select(r.source),
+          Result: P.title(`${r.name}, ${r.source}`), Marker: P.select(r.marker), Value: P.number(r.value), Unit: P.text(r.unit), Date: P.date(r.date),
+          'Ref low': P.number(r.low), 'Ref high': P.number(r.high), Source: P.select(r.source), ...(r.flag ? { Flag: P.select(r.flag) } : {}),
           Notes: P.text([r.notes, r.key && `[${r.key}]`].filter(Boolean).join(' ')),
         },
       });

@@ -69,3 +69,26 @@ test('one normal reading after a high one does not clear the signal; four days d
   assert.deepEqual(run([4]), ['Blood pressure, keep checking']);
   assert.deepEqual(run([4, 3, 2, 1]), []);
 });
+test('an NHS out-of-range flag raises a signal, for tests outside the main list too', async () => {
+  const { env } = setup();
+  const base = { value: 27, unit: 'g/L', date: '2024-08-12', source: 'NHS App' };
+  assert.equal((await post(env, 'results', { results: [{ marker: 'Other', name: 'Globulin', flag: 'Out of range', key: 'k1', ...base }] })).status, 200);
+  assert.equal((await post(env, 'results', { results: [{ marker: 'Other', ...base }] })).status, 400);
+  const v = compute(await get(env));
+  assert.equal(v.bloods.at(-1).marker, 'Globulin');
+  assert.ok(v.signals.some((s) => s.signal === 'Globulin' && /12 Aug 2024/.test(s.reading)));
+});
+test('ratings are saved from 1 to 5 only', async () => {
+  const { env } = setup();
+  assert.equal((await post(env, 'week', { start: '2026-12-20', fields: { Mood: 4, Stress: 2 } })).status, 200);
+  assert.equal((await post(env, 'week', { start: '2026-12-20', fields: { Mood: 6 } })).status, 400);
+});
+test('areas show every area, with watch, on track, tracking and needs data', () => {
+  const at = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const s = (v) => Object.fromEntries(v.areas.map((a) => [a.area, a.status]));
+  assert.deepEqual([...new Set(Object.values(s(compute({ weekly: [], markers: [], checks: [] }))))], ['Needs data']);
+  const w = [21, 14, 7].map((n) => ({ 'date:Week starting:start': at(n), 'Weight kg': 74, 'On-track kg': 74, 'Run km': 16, 'Strength sessions': 2, 'Sleep hours': 6, 'Snack-free days': 5, Mood: 2, Energy: 4, Stress: 2 }));
+  const v = compute({ weekly: w, markers: [{ Marker: 'HbA1c', Value: 38.6, Flag: 'In range', 'date:Date:start': at(400) }], checks: [] }), a = s(v);
+  assert.deepEqual([a.Body, a.Fitness, a['Sleep and recovery'], a['Food habits'], a['How you feel'], a.Prevention], ['On track', 'On track', 'Watch', 'Tracking', 'Watch', 'Watch']);
+  assert.ok(v.signals.some((x) => x.signal === 'Low mood'));
+});

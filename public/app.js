@@ -94,7 +94,7 @@ function current() {
       if (!r) d.weekly.push(r = { 'date:Week starting:start': body.start });
       Object.assign(r, body.fields);
     } else if (path === 'results') {
-      for (const r of body.results) d.markers.push({ Marker: r.marker, Value: r.value, Unit: r.unit, Source: r.source, 'date:Date:start': r.date, 'Ref low': r.low, 'Ref high': r.high });
+      for (const r of body.results) d.markers.push({ Marker: r.marker, Result: r.name || r.marker, Flag: r.flag || null, Value: r.value, Unit: r.unit, Source: r.source, 'date:Date:start': r.date, 'Ref low': r.low, 'Ref high': r.high });
     } else if (path === 'check') {
       let r = d.checks.find((c) => (body.id ? c.id === body.id : c.Check === body.check));
       if (!r) d.checks.push(r = { Check: body.check });
@@ -108,22 +108,23 @@ function current() {
 }
 
 // ---- Now ----------------------------------------------------------------------------------
+const ICON = { Watch: '▲', 'On track': '✓', Tracking: '○', 'Needs data': '–' };
+const go = (to) => { view = to; back = 0; render(); scrollTo(0, 0); };
 function home(v) {
-  const m = Object.fromEntries(v.latest.map((r) => [r.metric, r]));
-  const tile = (name, value, unit, r) => value != null && h('div', { class: 'card' }, h('h3', {}, name), h('p', { class: 'big' }, String(value), ' ', h('small', {}, unit)), h('p', { class: 'muted' }, `${r.note[0].toUpperCase()}${r.note.slice(1)} ${fmt(r.date)}`));
-  const todo = v.check_list.filter((c) => c.status === 'Do now');
   return [
     h('h2', {}, 'Early signals'),
     v.signals.length ? v.signals.map((s) => h('div', { class: 'card warn' }, h('h3', {}, s.signal), h('p', {}, s.reading), h('p', {}, s.action)))
       : h('div', { class: 'card' }, h('p', {}, 'Nothing you have logged crosses a signal rule right now.')),
-    h('p', { class: 'muted' }, 'These rules point you to a conversation with your GP. They do not diagnose anything.'),
-    h('h2', {}, 'Latest'),
-    h('div', { class: 'grid' },
-      tile('Weight', m.weight.value, 'kg', m.weight),
-      tile('Blood pressure', m.systolic.value != null ? `${m.systolic.value}/${m.diastolic.value}` : null, 'mmHg', m.systolic),
-      tile('2027 average weight', m.average.value, 'kg, goal under 74', m.average),
-      tile('Resting heart rate', m.rhr.value, 'bpm', m.rhr), tile('Sleep a night', m.sleep.value, 'hours', m.sleep), tile('VO2 max', m.vo2.value, 'ml/kg/min', m.vo2)),
-    todo.length > 0 && [h('h2', {}, 'Checks to do now'), h('div', { class: 'card' }, todo.map((c) => h('div', { class: 'row' }, h('span', {}, c.check))))],
+    h('p', { class: 'muted', style: 'margin:0 4px' }, 'These rules point you to a conversation with your GP. They do not diagnose anything.'),
+    h('h2', {}, 'Your wellbeing'),
+    h('div', { class: 'areas' }, v.areas.map((a) => h('section', { class: 'card' },
+      h('div', { class: 'areahead' }, h('h3', {}, a.area), h('span', { class: 'chip ' + a.status.toLowerCase().replace(' ', '-') }, `${ICON[a.status]} ${a.status}`)),
+      a.items.map((i) => h('div', { class: 'row' }, h('div', {}, h('div', {}, i.name),
+        (i.date || i.change) && h('div', { class: 'muted' }, [i.date && fmt(i.date), i.change].filter(Boolean).join(' · ')),
+        i.state === 'old' && h('div', { class: 'muted' }, 'Out of date, so not counted')),
+        h(i.state === 'need' ? 'span' : 'b', { class: i.state === 'need' ? 'muted' : i.state === 'watch' ? 'flag' : null }, i.text))),
+      h('button', { class: 'link', type: 'button', onclick: () => go(a.status === 'Needs data' ? 'log' : a.view) }, a.status === 'Needs data' ? 'Log this' : a.view === 'checks' ? 'See checks' : 'See trends')))),
+    h('p', { class: 'muted', style: 'margin:12px 4px' }, '"Tracking" means there is data but no target to judge it against. There is no overall score, because a good result in one area can hide a problem in another.'),
   ];
 }
 
@@ -133,6 +134,10 @@ const dirty = { oninput: (e) => { e.currentTarget.dataset.dirty = '1'; } };
 const MORNING = [['Weight, kg', 'Weight kg', 40, 200], ['Waist, cm (monthly)', 'Waist cm', 50, 200]];
 const WEEK = [['Running, km', 'Run km', 0, 300], ['Strength sessions', 'Strength sessions', 0, 21, '1'], ['Sleep a night, hours', 'Sleep hours', 0, 16], ['Resting heart rate', 'Resting HR', 30, 130],
   ['HRV, ms', 'HRV ms', 1, 300], ['VO2 max (monthly)', 'VO2 max', 10, 90], ['Snack-free days', 'Snack-free days', 0, 7, '1'], ['12h+ fasting nights', 'Fasting nights', 0, 7, '1']];
+
+const FEEL = [['Energy', 'Energy', 'very low', 'very high'], ['Mood', 'Mood', 'very low', 'very good'], ['Stress', 'Stress', 'very low', 'very high']];
+const rating = ([label, k, lo, hi], val) => h('fieldset', { class: 'rate' }, h('legend', {}, label, h('small', {}, ` 1 ${lo}, 5 ${hi}`)),
+  h('div', {}, [1, 2, 3, 4, 5].map((n) => h('label', {}, h('input', { type: 'radio', name: 'w:' + k, value: String(n), checked: val === n }), h('span', {}, String(n))))));
 
 function log(v, d) {
   const now = addDays(sunday(), -7 * back), done = addDays(now, -7);
@@ -167,7 +172,7 @@ function log(v, d) {
       }
       return out;
     };
-    const m = changed(MORNING, a, 'm:'), w = hasDone ? changed(WEEK, b, 'w:') : {};
+    const m = changed(MORNING, a, 'm:'), w = hasDone ? changed([...WEEK, ...FEEL], b, 'w:') : {};
     if (hasDone && f.get('w:Notes') !== (b.Notes || '')) w.Notes = f.get('w:Notes');
     const ops = [[now, m], [done, w]].filter(([, x]) => Object.keys(x).length);
     if (!ops.length) return toast('Nothing has changed.');
@@ -180,6 +185,7 @@ function log(v, d) {
       h('div', { class: 'fields' }, MORNING.map(([l, k, lo, hi, s]) => field(l, 'm:' + k, a[k], lo, hi, s)))),
     hasDone ? h('div', { class: 'card' }, h('h3', {}, 'The week before'), h('p', { class: 'muted' }, `${fmt(done, false)} to ${fmt(addDays(done, 6))}. Leave anything blank.`),
       h('div', { class: 'fields' }, WEEK.map(([l, k, lo, hi, s]) => field(l, 'w:' + k, b[k], lo, hi, s))),
+      h('h3', { style: 'margin-top:18px' }, 'How the week felt'), FEEL.map((q) => rating(q, b[q[1]])),
       h('label', { style: 'margin-top:12px' }, 'Notes', h('textarea', { name: 'w:Notes', maxlength: 1900 }, b.Notes || '')))
       : h('div', { class: 'card' }, h('p', {}, `Your first full week to log is ${fmt(FIRST_WEEK, false)} to ${fmt(addDays(FIRST_WEEK, 6))}. It opens on ${fmt(addDays(FIRST_WEEK, 7))}.`)),
     h('div', { class: 'btns' }, h('button', { class: 'btn primary' }, 'Save the week')));
@@ -195,7 +201,8 @@ function log(v, d) {
 const TRENDS = [['Resting heart rate', 'bpm, weekly average', 'Resting HR'], ['Heart rate variability', 'ms. Compare only with your own baseline.', 'HRV ms'],
   ['Sleep', 'Hours a night. Dashed lines are your 6h 45m goal and 7h stretch goal.', 'Sleep hours', [6.75, 7]], ['VO2 max', 'ml/kg/min', 'VO2 max'], ['Waist', 'cm. Dashed line is half your height.', 'Waist cm', [82.5]],
   ['Running', 'km a week. Dashed line is your 16 km target.', 'Run km', [16], 1], ['Strength', 'Sessions a week. Dashed line is your target of 2.', 'Strength sessions', [2], 1],
-  ['Snack-free days', 'Days a week', 'Snack-free days', [], 1], ['Fasting nights', 'Nights a week of 12 hours or more', 'Fasting nights', [], 1]];
+  ['Snack-free days', 'Days a week', 'Snack-free days', [], 1], ['Fasting nights', 'Nights a week of 12 hours or more', 'Fasting nights', [], 1],
+  ['Energy', 'Your weekly rating, 1 very low to 5 very high', 'Energy'], ['Mood', 'Your weekly rating, 1 very low to 5 very good', 'Mood'], ['Stress', 'Your weekly rating, 1 very low to 5 very high', 'Stress']];
 function trends(v, d) {
   const draws = [];
   const card = (title, note, opts) => { const box = h('div', { class: 'plot' }); draws.push(() => chart(box, { label: title, ...opts })); return h('div', { class: 'card' }, h('h3', {}, title), h('p', { class: 'muted' }, note), box); };
@@ -206,7 +213,8 @@ function trends(v, d) {
     card('Blood pressure', 'mmHg. Upper line systolic, lower diastolic. Dashed lines are the home guide, below 135/85. In clinic it is below 140/90.', { rows: v.bp_series, pad: 6, refs: [135, 85], series: [{ k: 'systolic', c: c1 }, { k: 'diastolic', c: c2 }], text: (r) => `${r.systolic}/${r.diastolic}, ${r.place}` }),
     some.map(([t, n, f, refs, bar]) => card(t, n, { bar, refs, series: [{ k: 'v', c: c1 }], text: (r) => String(r.v),
       rows: d.weekly.filter((r) => r['date:Week starting:start']).map((r) => ({ date: r['date:Week starting:start'], v: r[f] })).sort((x, y) => (x.date < y.date ? -1 : 1)) }))),
-    some.length < TRENDS.length && h('p', { class: 'muted', style: 'margin:12px 4px' }, 'Other charts appear after their first Sunday entry.')];
+    some.length < TRENDS.length && h('div', { class: 'card', style: 'margin-top:10px' }, h('h3', {}, 'Still to come'),
+      h('p', { class: 'muted' }, `${TRENDS.filter((t) => !some.includes(t)).map(([t]) => t).join(', ')}. Each chart appears after its first Sunday entry.`))];
   return [out, () => draws.forEach((f) => f())];
 }
 
@@ -214,12 +222,13 @@ function trends(v, d) {
 const UNITS = { 'Total cholesterol': 'mmol/L', 'Non-HDL': 'mmol/L', LDL: 'mmol/L', HDL: 'mmol/L', Triglycerides: 'mmol/L', HbA1c: 'mmol/mol', TSH: 'mU/L', 'Free T4': 'pmol/L', eGFR: 'mL/min/1.73m²', Creatinine: 'µmol/L', ALT: 'U/L', Haemoglobin: 'g/L', Ferritin: 'µg/L', 'Vitamin D': 'nmol/L', 'Vitamin B12': 'ng/L', PSA: 'µg/L' };
 let lastResult = { date: '', source: 'NHS App' };
 function results(v) {
+  const other = h('label', { hidden: true }, 'Name of the test', h('input', { name: 'name', maxlength: 80 }));
   const unit = h('input', { name: 'unit', maxlength: 30, required: true, value: UNITS['Total cholesterol'] });
   const have = v.bloods.filter((r) => r.latest != null), none = v.bloods.filter((r) => r.latest == null);
   return [h('h2', {}, 'Blood results'),
     have.length ? h('div', { class: 'card' }, have.map((r) => h('div', { class: 'row' }, h('div', {}, h('div', {}, r.marker),
-      h('div', { class: 'muted' }, [r.date && fmt(r.date), r.range && `lab range ${r.range}`, r.previous != null && `before: ${r.previous}`, !r.guide.startsWith('Use') && `guide: ${r.guide.toLowerCase()}`].filter(Boolean).join(' · ')),
-      /Above|Below/.test(r.reading) && h('div', { class: 'flag' }, r.reading)), h('b', {}, `${r.latest} ${r.unit || ''}`))))
+      h('div', { class: 'muted' }, [r.date && fmt(r.date), r.range ? `lab range ${r.range}` : r.reading === 'In range' && 'in range', r.previous != null && `before: ${r.previous}`, !r.guide.startsWith('Use') && `guide: ${r.guide.toLowerCase()}`].filter(Boolean).join(' · ')),
+      /^(Above|Below|Flagged)/.test(r.reading) && h('div', { class: 'flag' }, r.reading)), h('b', {}, `${r.latest} ${r.unit || ''}`))))
       : h('div', { class: 'card' }, h('p', {}, loaded ? 'No blood results yet. Add the first one below.' : 'Not loaded yet.')),
     none.length > 0 && loaded && h('p', { class: 'muted', style: 'margin:0 4px 10px' }, `Not added yet: ${none.map((r) => r.marker).join(', ')}.`),
     h('p', { class: 'muted', style: 'margin:0 4px' }, 'General guides are for healthy adults. On a statin, your GP may set a different cholesterol target, and that one counts.'),
@@ -230,13 +239,14 @@ function results(v) {
       if (n('low') != null && n('high') != null && n('low') > n('high')) return toast('The range is the wrong way round.');
       lastResult = { date: f.get('date'), source: f.get('source') };
       delete e.currentTarget.dataset.dirty;
-      send('results', { results: [{ marker: f.get('marker'), value: n('value'), unit: f.get('unit'), low: n('low'), high: n('high'), date: f.get('date'), source: f.get('source'), key: key() }] }, `Saved ${f.get('marker')}.`);
+      send('results', { results: [{ marker: f.get('marker'), name: f.get('marker') === 'Other' ? f.get('name').trim() : '', flag: f.get('flag'), value: n('value'), unit: f.get('unit'), low: n('low'), high: n('high'), date: f.get('date'), source: f.get('source'), key: key() }] }, `Saved ${f.get('marker') === 'Other' ? f.get('name').trim() : f.get('marker')}.`);
     } }, h('div', { class: 'fields', style: 'margin-top:0' },
-      h('label', {}, 'Test', h('select', { name: 'marker', onchange: (e) => { unit.value = UNITS[e.target.value] || ''; } }, Object.keys(UNITS).map((m) => h('option', {}, m)))),
+      h('label', {}, 'Test', h('select', { name: 'marker', onchange: (e) => { const o = e.target.value === 'Other'; unit.value = UNITS[e.target.value] || ''; other.hidden = !o; other.querySelector('input').required = o; } }, Object.keys(UNITS).map((m) => h('option', {}, m)), h('option', { value: 'Other' }, 'Another test'))), other,
       h('label', {}, 'Value', h('input', { name: 'value', type: 'number', inputmode: 'decimal', step: 'any', min: 0, required: true })),
       h('label', {}, 'Unit (check it matches)', unit),
       h('label', {}, 'Lab range from', h('input', { name: 'low', type: 'number', inputmode: 'decimal', step: 'any', min: 0 })),
       h('label', {}, 'Lab range to', h('input', { name: 'high', type: 'number', inputmode: 'decimal', step: 'any', min: 0 })),
+      h('label', {}, 'NHS or lab says', h('select', { name: 'flag' }, h('option', { value: '' }, 'Not stated'), h('option', {}, 'In range'), h('option', {}, 'Out of range'))),
       h('label', {}, 'Test date', h('input', { name: 'date', type: 'date', max: today(), required: true, value: lastResult.date })),
       h('label', {}, 'From', h('select', { name: 'source', value: null }, ['NHS App', 'GP', 'Private', 'Home'].map((s) => h('option', { selected: s === lastResult.source }, s))))),
       h('div', { class: 'btns' }, h('button', { class: 'btn primary' }, 'Save result')))];

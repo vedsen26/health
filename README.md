@@ -4,8 +4,8 @@ A private phone app for logging health data and seeing early signals and trends.
 
 | Screen | What it does |
 |---|---|
-| **Now** | Early signals, latest values, checks to do now |
-| **Log** | Blood pressure on any day; weigh-in and the week's numbers on Sundays |
+| **Now** | Early signals, then seven wellbeing areas, each with a status |
+| **Log** | Blood pressure on any day; weigh-in, the week's numbers and how the week felt on Sundays |
 | **Trends** | Weight against the 2027 path, blood pressure, heart rate, sleep, fitness and habits |
 | **Results** | Blood results with the lab's own range |
 | **Checks** | Screenings, tests and reviews, with dates |

@@ -18,7 +18,7 @@ In Notion's developer portal, create an **internal connection** called **Health 
 - Capabilities: read, update and insert content. No comments, no user information.
 - Use an internal connection, **not a personal access token**. A personal token could reach everything you can see in Notion.
 
-Then open each table as a full page → **•••** → **Connections** → add **Health app**:
+Then open each table as a full page → **•••** → **More** → **Connections** → add **Health app**:
 1. Fitness 2027 (inside Fitness Tracker)
 2. Health markers (inside VS Health)
 3. Health checks (inside VS Health)
